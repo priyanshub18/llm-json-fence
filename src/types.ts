@@ -6,10 +6,13 @@ export type ExtractionStrategy =
   | "partial";
 
 export type RepairKind =
+  | "strip-bom"
   | "strip-comments"
   | "strip-trailing-commas"
   | "escape-control-chars"
   | "normalize-python-literals"
+  | "normalize-quotes"
+  | "quote-unquoted-keys"
   | "close-truncated";
 
 export type ExtractErrorCode =
@@ -35,8 +38,8 @@ export type SchemaValidator<T> =
 
 export interface ExtractOptions<T = unknown> {
   /**
-   * Enable structural JSON repair (strip comments, trailing commas, unescaped
-   * control chars inside strings, and Pythonic True/False/None literals).
+   * Enable structural JSON repair (strip BOM/comments, trailing commas, unescaped
+   * control chars inside strings, single quotes, unquoted keys, and Pythonic literals).
    * @default true
    */
   repair?: boolean;
@@ -59,6 +62,16 @@ export interface ExtractOptions<T = unknown> {
    * @default 5_000_000 (5 MB)
    */
   maxInputLength?: number;
+}
+
+export interface StreamExtractOptions<T = unknown>
+  extends Omit<ExtractOptions<T>, "allowPartial"> {
+  /**
+   * Skip emitting consecutive partial snapshots whose serialized JSON is identical
+   * (prevents unnecessary UI re-renders on whitespace or incomplete-key chunks).
+   * @default true
+   */
+  dedupe?: boolean;
 }
 
 export interface ExtractSuccess<T> {
@@ -96,4 +109,19 @@ export interface JsonStreamParser<T = unknown> {
    * Full accumulated raw text received so far.
    */
   readonly buffer: string;
+}
+
+/**
+ * Typed error thrown by `extractJsonOrThrow`.
+ */
+export class JsonExtractionError extends Error {
+  readonly code: ExtractErrorCode;
+  readonly raw: string;
+
+  constructor(code: ExtractErrorCode, message: string, raw: string) {
+    super(message);
+    this.name = "JsonExtractionError";
+    this.code = code;
+    this.raw = raw;
+  }
 }
