@@ -1,5 +1,7 @@
 # llm-json-fence
 
+[![npm version](https://img.shields.io/npm/v/llm-json-fence.svg?color=00ea64)](https://www.npmjs.com/package/llm-json-fence)
+[![npm downloads](https://img.shields.io/npm/dm/llm-json-fence.svg)](https://www.npmjs.com/package/llm-json-fence)
 [![CI](https://github.com/priyanshub18/llm-json-fence/actions/workflows/ci.yml/badge.svg)](https://github.com/priyanshub18/llm-json-fence/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](./package.json)
@@ -20,7 +22,7 @@ LLMs routinely wrap JSON in markdown fences (` ```json `), prepend conversationa
   1. **Direct fast-path** (`JSON.parse` with zero overhead on clean JSON)
   2. **Markdown fence extraction** (prioritizes ` ```json ` / ` ```jsonc ` over non-JSON code blocks, supports `~~~` and unclosed streaming fences)
   3. **String-aware balanced scanner** (finds `{...}` / `[...]` embedded in prose without being fooled by braces or escaped quotes inside strings)
-  4. **Deterministic FSM repair** (strips `//` & `/* */` comments outside strings while preserving `"https://..."` URLs, removes trailing commas, escapes raw `\n`/`\t` inside strings, normalizes `True`/`False`/`None`)
+  4. **Deterministic FSM repair** (strips UTF-8 BOM, `//` & `/* */` comments outside strings while preserving `"https://..."` URLs, converts single-quoted Python dicts & bare unquoted keys, removes trailing commas, escapes raw `\n`/`\t` inside strings, normalizes `True`/`False`/`None`)
   5. **Partial / streaming completion** (closes unclosed strings, strips dangling `\` or incomplete `\uXX`, drops incomplete object keys/`key:` without values, repairs truncated numbers `12.`/`1e+`, closes nested containers in LIFO order)
 - **Type-Safe Validation Hook:** Plug in a plain TypeScript type guard or any Zod/Valibot schema implementing `.safeParse()` with zero runtime coupling.
 - **Discriminated Union Results:** Never throws—always returns `{ ok: true, data, strategy, repaired, repairs, rawJson } | { ok: false, code, error, raw }`.
@@ -68,25 +70,48 @@ if (result.ok) {
 }
 ```
 
-### 2. Streaming / Partial LLM Responses (`createJsonStreamParser` & `parsePartialJson`)
+### 2. Streaming LLM Responses (`extractJsonStream` & `createJsonStreamParser`)
 
-Render flashcards, quizzes, or structured cards incrementally as tokens arrive over SSE/WebSockets:
+Consume any `AsyncIterable<string>` or Web `ReadableStream<Uint8Array>` (OpenAI, Gemini, Anthropic, Fetch SSE) with automatic deduplication so UIs only re-render when parsed state actually changes:
+
+```ts
+import { extractJsonStream } from "llm-json-fence";
+
+interface Quiz {
+  title?: string;
+  questions?: string[];
+}
+
+for await (const snapshot of extractJsonStream<Quiz>(llmTokenStream)) {
+  renderLiveQuizUI(snapshot.data); // Typed, deduplicated incremental updates!
+}
+```
+
+Or drive chunk parsing manually with `createJsonStreamParser<T>()`:
 
 ```ts
 import { createJsonStreamParser } from "llm-json-fence";
 
-interface Quiz {
-  title: string;
-  questions: string[];
-}
-
 const parser = createJsonStreamParser<Quiz>();
-
 parser.push('```json\n{"title": "OS", "questions": ["What is a cgroup?", "How does');
 // -> { ok: true, strategy: "partial", data: { title: "OS", questions: ["What is a cgroup?", "How does"] }, ... }
 
 parser.push(' virtual memory work?"]}\n```');
 const final = parser.finish(); // Strict (non-partial) validation at end of stream
+```
+
+### 3. Throwing Variant (`extractJsonOrThrow`)
+
+```ts
+import { extractJsonOrThrow, JsonExtractionError } from "llm-json-fence";
+
+try {
+  const payload = extractJsonOrThrow<{ score: number }>(rawLlmOutput);
+} catch (err) {
+  if (err instanceof JsonExtractionError) {
+    console.error(err.code, err.message); // Typed error code!
+  }
+}
 ```
 
 ### 3. Zod / Valibot / Custom Type-Guard Validation (Zero Coupling)
@@ -145,6 +170,8 @@ Raw LLM Text
 | Export | Description |
 |---|---|
 | `extractJson<T>(input, options?)` | Main extractor returning discriminated union `ExtractResult<T>` |
+| `extractJsonOrThrow<T>(input, options?)` | Returns `T` directly or throws typed `JsonExtractionError` |
+| `extractJsonStream<T>(source, options?)` | Async generator for `AsyncIterable` / Web `ReadableStream` with snapshot deduplication |
 | `parsePartialJson<T>(input, options?)` | Shorthand for `extractJson(input, { ...options, allowPartial: true })` |
 | `createJsonStreamParser<T>(options?)` | Stateful streaming parser with `.push(chunk)`, `.finish()`, `.reset()`, and `.buffer` |
 | `extractAllJson<T>(input, options?)` | Extracts all deduplicated valid JSON payloads from a multi-block response |
