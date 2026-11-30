@@ -1,9 +1,12 @@
 export {
   extractJson,
+  extractJsonOrThrow,
   extractAllJson,
   parsePartialJson,
   createJsonStreamParser,
 } from "./extract.js";
+
+export { extractJsonStream } from "./stream.js";
 
 export {
   extractFencedBlocks,
@@ -14,12 +17,15 @@ export {
 export { repairJsonText } from "./repair.js";
 export { completePartialJson } from "./partial.js";
 
+export { JsonExtractionError } from "./types.js";
+
 export type {
   ExtractionStrategy,
   RepairKind,
   ExtractErrorCode,
   SchemaValidator,
   ExtractOptions,
+  StreamExtractOptions,
   ExtractSuccess,
   ExtractFailure,
   ExtractResult,

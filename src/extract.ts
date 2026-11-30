@@ -5,6 +5,7 @@ import {
   findBalancedJsonCandidates,
   slicePartialJsonCandidate,
 } from "./scanner.js";
+import { JsonExtractionError } from "./types.js";
 import type {
   ExtractOptions,
   ExtractResult,
@@ -236,6 +237,21 @@ export function extractAllJson<T = unknown>(
   }
 
   return results;
+}
+
+/**
+ * Convenience wrapper that returns the extracted & validated value directly,
+ * or throws a typed `JsonExtractionError` (with `.code` and `.raw`) on failure.
+ */
+export function extractJsonOrThrow<T = unknown>(
+  input: string,
+  options: ExtractOptions<T> = {}
+): T {
+  const res = extractJson<T>(input, options);
+  if (!res.ok) {
+    throw new JsonExtractionError(res.code, res.error, res.raw);
+  }
+  return res.data;
 }
 
 /**
